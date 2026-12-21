@@ -1,8 +1,8 @@
-# Curated 57 Critical High-Impact Roadmap Issues for Drips Wave (Stellar Wave Program)
+# Engineering Roadmap — `lumina-pay`
 
-This backlog contains **57 critical, production-grade architectural, security, and Web3 integration issues** for `stellar-dove-labs/lumina-pay` — specifically scoped for **High (`200 pts`)** and **Medium (`150 pts`)** Drips Wave complexity tiers (30 High / 27 Medium, zero trivial filler).
+This document tracks the high-impact architectural, security, and Stellar/Soroban integration roadmap for `stellar-dove-labs/lumina-pay` (30 High / 27 Medium).
 
-> **Maintainer Tip for Drips Wave:** Every issue below represents real, substantive engineering (architecture, cryptography, Soroban contract execution, DEX path payments, multisig workflows, or security hardening) that legitimately qualifies for High (`200 pts`) and Medium (`150 pts`) complexity tiers. Tag **8–12 non-conflicting issues per monthly Wave sprint** via **Maintainers → Issues**.
+> **Contributing via Stellar Wave:** Open tasks from this roadmap are tracked in the [GitHub Issues](https://github.com/stellar-dove-labs/lumina-pay/issues) tab and scheduled across monthly Drips Wave sprints. Please apply and wait to be assigned before opening a pull request.
 
 ---
 
