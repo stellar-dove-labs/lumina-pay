@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import { FetchLike, verifyPaymentReceipt } from "../src/lib/stellar/horizon.js";
+
+const VALID_HASH = "a".repeat(64);
+const DEST = "GCAUUSJ7YGPLYGB3OW7INK5PM4LESPKUZL6OISODVCX6N6P2AIWECCVO";
+const SENDER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
+
+function createHorizonMock(
+  txPayload: Record<string, unknown>,
+  opsRecords: Record<string, unknown>[]
+): FetchLike {
+  return (async (url: string | URL | Request) => {
+    const u = String(url);
+    if (u.endsWith(`/transactions/${VALID_HASH}`)) {
+      return { ok: true, status: 200, json: async () => txPayload } as Response;
+    }
+    if (u.includes(`/transactions/${VALID_HASH}/operations`)) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ _embedded: { records: opsRecords } }),
+      } as Response;
+    }
+    return { ok: false, status: 404, json: async () => ({}) } as Response;
+  }) as FetchLike;
+}
+
+describe("Horizon receipt verification", () => {
+  it("verifies a matching USDC settlement with exact memo and amount", async () => {
+    const fetchMock = createHorizonMock(
+      { successful: true, ledger: 6367100, created_at: "2026-12-21T12:00:00Z", memo: "INV-42" },
+      [
+        {
+          type: "payment",
+          from: SENDER,
+          to: DEST,
+          asset_type: "credit_alphanum4",
+          asset_code: "USDC",
+          asset_issuer: SENDER,
+          amount: "250.0000000",
+        },
+      ]
+    );
+
+    const res = await verifyPaymentReceipt(
+      {
+        txHash: VALID_HASH,
+        network: "testnet",
+        expectedDestination: DEST,
+        expectedAssetCode: "USDC",
+        expectedMinAmount: "250.00",
+        expectedMemo: "INV-42",
+      },
+      fetchMock
+    );
+
+    assert.equal(res.verified, true);
+    assert.equal(res.reasons.length, 0);
+    assert.equal(res.matchedPayment?.amount, "250.0000000");
+  });
+
+  it("rejects underpaid transactions and memo mismatches", async () => {
+    const fetchMock = createHorizonMock(
+      { successful: true, ledger: 6367101, memo: "WRONG-MEMO" },
+      [
+        {
+          type: "payment",
+          from: SENDER,
+          to: DEST,
+          asset_type: "credit_alphanum4",
+          asset_code: "USDC",
+          amount: "100.0000000",
+        },
+      ]
+    );
+
+    const res = await verifyPaymentReceipt(
+      {
+        txHash: VALID_HASH,
+        network: "testnet",
+        expectedDestination: DEST,
+        expectedAssetCode: "USDC",
+        expectedMinAmount: "250.00",
+        expectedMemo: "INV-42",
+      },
+      fetchMock
+    );
+
+    assert.equal(res.verified, false);
+    assert.equal(res.reasons.length, 2);
+  });
+
+  it("rejects invalid transaction hash format before hitting Horizon", async () => {
+    const res = await verifyPaymentReceipt({ txHash: "short-hash", network: "testnet" });
+    assert.equal(res.verified, false);
+    assert.ok(res.reasons[0]?.includes("64-character"));
+  });
+});
