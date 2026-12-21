@@ -1,0 +1,38 @@
+name: Critical Feature / Wave Task
+description: Propose a high-impact architectural, security, or Stellar/Soroban integration task
+title: "[feat]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Context & Production Impact
+      description: Why is this critical for non-custodial Stellar payments, invoicing, or Soroban treasury workflows?
+    validations:
+      required: true
+  - type: dropdown
+    id: complexity
+    attributes:
+      label: Estimated Wave Complexity
+      options:
+        - High (200 pts)
+        - Medium (150 pts)
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Technical Architecture & Affected Modules
+      description: Specify affected modules under src/lib/stellar/, src/app/, src/components/, or tests/.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      value: |
+        - [ ] Implemented in strict TypeScript with exact bigint stroop arithmetic where financial values apply
+        - [ ] Comprehensive unit and/or integration tests covering happy paths, error states, and security boundaries
+        - [ ] `npm run typecheck`, `npm test`, and `npm run build` pass cleanly
+    validations:
+      required: true

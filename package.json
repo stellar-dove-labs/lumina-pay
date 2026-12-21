@@ -1,0 +1,35 @@
+{
+  "name": "@stellar-dove-labs/lumina-pay",
+  "version": "0.1.0",
+  "description": "Open-source non-custodial Stellar & Soroban invoicing, shareable USDC/XLM payment links, multi-recipient splits, and on-chain receipt verification dApp",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "tsc -p tsconfig.test.json && node --test dist-tests/tests/*.test.js",
+    "clean": "rm -rf .next dist-tests"
+  },
+  "author": "Stellar Dove Labs",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/stellar-dove-labs/lumina-pay.git"
+  },
+  "dependencies": {
+    "next": "^15.1.6",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.7.2"
+  }
+}

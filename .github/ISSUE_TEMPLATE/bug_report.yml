@@ -1,0 +1,26 @@
+name: Bug Report
+description: Report a calculation bug, receipt verification defect, or wallet/UI failure
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Bug Description
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction Steps
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      value: |
+        - [ ] Regression test added covering the exact failure mode
+        - [ ] `npm run typecheck`, `npm test`, and `npm run build` pass
+    validations:
+      required: true
