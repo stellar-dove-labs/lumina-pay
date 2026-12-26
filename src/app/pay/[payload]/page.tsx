@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { InvoiceCheckout } from "@/components/InvoiceCheckout";
 import { ReceiptVerifier } from "@/components/ReceiptVerifier";
 import { buildInvoiceSep7Uri, decodeInvoicePayload } from "@/lib/stellar/sep7";
 import { STELLAR_NETWORKS } from "@/lib/stellar/types";
@@ -39,11 +40,32 @@ export default async function PayCheckoutPage({
   const net = STELLAR_NETWORKS[invoice.network];
   const totalStroops = computeInvoiceTotalStroops(invoice.items);
   const formattedTotal = formatStroops(totalStroops, 2);
-  const sep7Uri = buildInvoiceSep7Uri(invoice);
+  const sep7Uri = invoice.splits?.length ? null : buildInvoiceSep7Uri(invoice);
   const splitInfo =
     invoice.splits && invoice.splits.length > 0
       ? computeSplitAllocations(totalStroops, invoice.splits)
       : null;
+  const splitPayments = splitInfo
+    ? splitInfo.allocations
+        .map((allocation, index) => ({
+          destination: allocation.address,
+          amount: allocation.amountStroops + (index === 0 ? splitInfo.dustStroops : 0n),
+        }))
+        .filter((payment) => payment.amount > 0n)
+        .map((payment) => ({
+          destination: payment.destination,
+          minimumAmount: formatStroops(payment.amount, 7),
+        }))
+    : undefined;
+  const assetIssuer =
+    invoice.assetCode === "USDC"
+      ? invoice.assetIssuer ?? net.usdcIssuer
+      : invoice.assetCode === "EURC"
+        ? invoice.assetIssuer ?? net.eurcIssuer
+        : undefined;
+  const expired = Boolean(
+    invoice.dueDate && Date.parse(`${invoice.dueDate}T23:59:59.999Z`) < Date.now()
+  );
 
   return (
     <main className="container">
@@ -97,13 +119,17 @@ export default async function PayCheckoutPage({
           <div className="code-box mono">
             <div>Address: {invoice.destination}</div>
             {invoice.memo && <div style={{ marginTop: 4 }}>Memo (TEXT): {invoice.memo}</div>}
+            {invoice.dueDate && <div style={{ marginTop: 4 }}>Due date: {invoice.dueDate}</div>}
           </div>
 
-          <div style={{ marginTop: 16 }}>
-            <a href={sep7Uri} className="btn">
-              Pay with Stellar Wallet (SEP-7)
-            </a>
-          </div>
+          {!splitInfo && !expired && sep7Uri && (
+            <div style={{ marginTop: 16 }}>
+              <a href={sep7Uri} className="btn">
+                Open in Stellar Wallet (SEP-7)
+              </a>
+            </div>
+          )}
+          {splitInfo && <p className="notice notice-warning">This invoice pays each split recipient in one atomic wallet transaction. SEP-7 links cannot represent multi-recipient payments.</p>}
 
           {splitInfo && (
             <>
@@ -131,17 +157,20 @@ export default async function PayCheckoutPage({
         </section>
 
         <section className="card">
-          <h2>Verify On-Chain Settlement</h2>
+          <InvoiceCheckout invoice={invoice} formattedTotal={formattedTotal} expired={expired} />
+          <h2 style={{ marginTop: 28 }}>Verify On-Chain Settlement</h2>
           <p style={{ color: "var(--muted)", fontSize: "0.9rem" }}>
-            Paste your Stellar transaction hash after paying to verify destination, asset, memo, and
-            exact amount directly against {net.label} Horizon.
+            Verify a transaction hash against {net.label} Horizon. A payment is only marked settled after the network confirms its transaction and every expected payment operation.
           </p>
           <ReceiptVerifier
             defaultNetwork={invoice.network}
-            expectedDestination={invoice.destination}
+            expectedDestination={splitInfo ? undefined : invoice.destination}
             expectedAssetCode={invoice.assetCode}
+            expectedAssetIssuer={assetIssuer}
             expectedMinAmount={formattedTotal}
             expectedMemo={invoice.memo}
+            expectedPayments={splitPayments}
+            lockNetwork
           />
         </section>
       </div>
