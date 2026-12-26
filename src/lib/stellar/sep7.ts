@@ -1,8 +1,11 @@
 import { InvoicePayload, STELLAR_NETWORKS } from "./types.js";
 import {
   computeInvoiceTotalStroops,
+  computeSplitAllocations,
   formatStroops,
-  isValidStellarAddress,
+  isValidMemoText,
+  isValidStellarAccount,
+  parseAmountToStroops,
 } from "./validation.js";
 
 export interface Sep7PayParams {
@@ -20,8 +23,23 @@ export interface Sep7PayParams {
  * Builds a SEP-7 `web+stellar:pay?...` deep link URI for compatible Stellar wallets.
  */
 export function buildSep7PayUri(params: Sep7PayParams): string {
-  if (!isValidStellarAddress(params.destination)) {
+  if (!isValidStellarAccount(params.destination)) {
     throw new Error(`Invalid SEP-7 destination address: "${params.destination}"`);
+  }
+  if (params.amount !== undefined && parseAmountToStroops(params.amount) <= 0n) {
+    throw new Error("SEP-7 payment amount must be greater than zero.");
+  }
+  if (params.assetCode && !/^[A-Z0-9]{1,12}$/.test(params.assetCode)) {
+    throw new Error("Invalid SEP-7 asset code.");
+  }
+  if (params.assetCode && params.assetCode !== "XLM" && !params.assetIssuer) {
+    throw new Error("SEP-7 issued asset payments require the exact asset issuer address.");
+  }
+  if (params.assetCode && params.assetCode !== "XLM" && params.assetIssuer && !isValidStellarAccount(params.assetIssuer)) {
+    throw new Error("Invalid SEP-7 asset issuer address.");
+  }
+  if (params.memo && !isValidMemoText(params.memo)) {
+    throw new Error("SEP-7 text memo must be at most 28 UTF-8 bytes and contain no control characters.");
   }
 
   const sp = new URLSearchParams();
@@ -45,6 +63,9 @@ export function buildSep7PayUri(params: Sep7PayParams): string {
 }
 
 export function buildInvoiceSep7Uri(invoice: InvoicePayload): string {
+  if (invoice.splits?.length) {
+    throw new Error("SEP-7 links do not support multi-recipient payment splits. Use wallet checkout.");
+  }
   const net = STELLAR_NETWORKS[invoice.network];
   const totalStroops = computeInvoiceTotalStroops(invoice.items);
   const issuer =
@@ -59,11 +80,150 @@ export function buildInvoiceSep7Uri(invoice: InvoicePayload): string {
     amount: formatStroops(totalStroops, 2),
     assetCode: invoice.assetCode,
     assetIssuer: issuer,
-    memo: invoice.memo ?? invoice.id.slice(0, 28),
+    memo: invoice.memo,
     memoType: "MEMO_TEXT",
     msg: `${invoice.issuerName}: ${invoice.title}`,
-    networkPassphrase: invoice.network === "testnet" ? net.passphrase : undefined,
+    networkPassphrase: net.passphrase,
   });
+}
+
+const MAX_ENCODED_PAYLOAD_LENGTH = 16 * 1024;
+const INVOICE_KEYS = new Set([
+  "version",
+  "id",
+  "title",
+  "issuerName",
+  "network",
+  "destination",
+  "assetCode",
+  "assetIssuer",
+  "memo",
+  "dueDate",
+  "items",
+  "splits",
+]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function readText(value: unknown, field: string, maxLength: number): string {
+  if (typeof value !== "string") throw new Error(`Invoice ${field} must be text.`);
+  const result = value.trim();
+  if (!result || result.length > maxLength || /[\u0000-\u001f\u007f]/u.test(result)) {
+    throw new Error(`Invoice ${field} must be non-empty, at most ${maxLength} characters, and contain no control characters.`);
+  }
+  return result;
+}
+
+/** Strictly validates untrusted invoice data before it is encoded or shown in checkout. */
+export function validateInvoicePayload(value: unknown): InvoicePayload {
+  if (!isRecord(value)) throw new Error("Invalid payment link object.");
+  if (Object.keys(value).some((key) => !INVOICE_KEYS.has(key))) {
+    throw new Error("Payment link contains unsupported invoice fields.");
+  }
+  if (value.version !== 1) throw new Error("Unsupported invoice payload version.");
+
+  const id = readText(value.id, "id", 64);
+  const title = readText(value.title, "title", 120);
+  const issuerName = readText(value.issuerName, "issuer name", 100);
+  const network = value.network;
+  if (network !== "testnet" && network !== "mainnet") {
+    throw new Error("Invalid Stellar network in payment link.");
+  }
+  if (typeof value.destination !== "string" || !isValidStellarAccount(value.destination)) {
+    throw new Error("Invoice destination must be a valid classic Stellar account address.");
+  }
+  const destination = value.destination.trim();
+  if (value.assetCode !== "XLM" && value.assetCode !== "USDC" && value.assetCode !== "EURC") {
+    throw new Error("Invoice asset must be XLM, USDC, or EURC.");
+  }
+  const assetCode = value.assetCode;
+  let assetIssuer: string | undefined;
+  if (value.assetIssuer !== undefined) {
+    if (assetCode === "XLM" || typeof value.assetIssuer !== "string" || !isValidStellarAccount(value.assetIssuer)) {
+      throw new Error("Invoice asset issuer must be a valid Stellar account for an issued asset.");
+    }
+    assetIssuer = value.assetIssuer.trim();
+  }
+
+  let memo: string | undefined;
+  if (value.memo !== undefined) {
+    if (typeof value.memo !== "string" || !isValidMemoText(value.memo)) {
+      throw new Error("Invoice memo must be at most 28 UTF-8 bytes and contain no control characters.");
+    }
+    memo = value.memo;
+  }
+
+  let dueDate: string | undefined;
+  if (value.dueDate !== undefined) {
+    const dueDateValue = typeof value.dueDate === "string" ? value.dueDate : "";
+    const parsedDueDate = new Date(`${dueDateValue}T00:00:00Z`);
+    if (
+      typeof value.dueDate !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(value.dueDate) ||
+      Number.isNaN(parsedDueDate.getTime()) ||
+      parsedDueDate.toISOString().slice(0, 10) !== value.dueDate
+    ) {
+      throw new Error("Invoice due date must use YYYY-MM-DD format.");
+    }
+    dueDate = value.dueDate;
+  }
+
+  if (!Array.isArray(value.items) || value.items.length < 1 || value.items.length > 50) {
+    throw new Error("Payment link must contain between 1 and 50 line items.");
+  }
+  const items = value.items.map((item, index) => {
+    if (!isRecord(item) || Object.keys(item).some((key) => !["description", "quantity", "unitPrice"].includes(key))) {
+      throw new Error(`Invoice line item ${index + 1} has unsupported fields.`);
+    }
+    const description = readText(item.description, `line item ${index + 1} description`, 120);
+    if (!Number.isSafeInteger(item.quantity) || Number(item.quantity) < 1 || Number(item.quantity) > 1_000_000) {
+      throw new Error(`Invoice line item ${index + 1} quantity must be an integer from 1 to 1,000,000.`);
+    }
+    if (typeof item.unitPrice !== "string" || parseAmountToStroops(item.unitPrice) <= 0n) {
+      throw new Error(`Invoice line item ${index + 1} unit price must be greater than zero.`);
+    }
+    return { description, quantity: Number(item.quantity), unitPrice: item.unitPrice.trim() };
+  });
+
+  let splits: InvoicePayload["splits"];
+  if (value.splits !== undefined) {
+    if (!Array.isArray(value.splits) || value.splits.length < 1 || value.splits.length > 10) {
+      throw new Error("Invoice splits must contain between 1 and 10 recipients.");
+    }
+    splits = value.splits.map((split, index) => {
+      if (!isRecord(split) || Object.keys(split).some((key) => !["label", "address", "shareBps"].includes(key))) {
+        throw new Error(`Invoice split ${index + 1} has unsupported fields.`);
+      }
+      const label = readText(split.label, `split ${index + 1} label`, 60);
+      if (typeof split.address !== "string" || !isValidStellarAccount(split.address)) {
+        throw new Error(`Invoice split ${index + 1} must use a classic Stellar account address.`);
+      }
+      if (!Number.isInteger(split.shareBps) || Number(split.shareBps) < 1 || Number(split.shareBps) > 10_000) {
+        throw new Error(`Invoice split ${index + 1} share must be between 1 and 10,000 basis points.`);
+      }
+      return { label, address: split.address.trim(), shareBps: Number(split.shareBps) };
+    });
+  }
+
+  const invoice: InvoicePayload = {
+    version: 1,
+    id,
+    title,
+    issuerName,
+    network,
+    destination,
+    assetCode,
+    ...(assetIssuer ? { assetIssuer } : {}),
+    ...(memo !== undefined ? { memo } : {}),
+    ...(dueDate ? { dueDate } : {}),
+    items,
+    ...(splits ? { splits } : {}),
+  };
+  const total = computeInvoiceTotalStroops(items);
+  if (splits) computeSplitAllocations(total, splits);
+  return invoice;
 }
 
 function toBase64Url(str: string): string {
@@ -91,45 +251,35 @@ function fromBase64Url(encoded: string): string {
  * Encodes an invoice into a stateless URL-safe payload for `/pay/<payload>` links.
  */
 export function encodeInvoicePayload(invoice: InvoicePayload): string {
-  if (!isValidStellarAddress(invoice.destination)) {
-    throw new Error("Invoice destination must be a valid Stellar address");
+  const validated = validateInvoicePayload(invoice);
+  const encoded = toBase64Url(JSON.stringify(validated));
+  if (encoded.length > MAX_ENCODED_PAYLOAD_LENGTH) {
+    throw new Error("Invoice payment link exceeds the 16 KiB payload limit.");
   }
-  if (!invoice.items || invoice.items.length === 0) {
-    throw new Error("Invoice must contain at least one line item");
-  }
-  return toBase64Url(JSON.stringify(invoice));
+  return encoded;
 }
 
 /**
  * Decodes and strictly validates a stateless `/pay/<payload>` invoice link.
  */
 export function decodeInvoicePayload(encoded: string): InvoicePayload {
+  if (
+    typeof encoded !== "string" ||
+    encoded.length < 1 ||
+    encoded.length > MAX_ENCODED_PAYLOAD_LENGTH ||
+    !/^[A-Za-z0-9_-]+$/.test(encoded) ||
+    encoded.length % 4 === 1
+  ) {
+    throw new Error("Malformed payment link payload.");
+  }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(fromBase64Url(encoded));
+    const json = fromBase64Url(encoded);
+    if (toBase64Url(json) !== encoded) throw new Error("non-canonical base64url");
+    parsed = JSON.parse(json);
   } catch {
     throw new Error("Malformed payment link payload");
   }
 
-  if (!parsed || typeof parsed !== "object") {
-    throw new Error("Invalid payment link object");
-  }
-
-  const inv = parsed as Partial<InvoicePayload>;
-  if (inv.version !== 1) {
-    throw new Error("Unsupported invoice payload version");
-  }
-  if (!inv.destination || !isValidStellarAddress(inv.destination)) {
-    throw new Error("Invalid destination address in payment link");
-  }
-  if (inv.network !== "testnet" && inv.network !== "mainnet") {
-    throw new Error("Invalid Stellar network in payment link");
-  }
-  if (!Array.isArray(inv.items) || inv.items.length === 0) {
-    throw new Error("Payment link contains no invoice items");
-  }
-  // Verify all line-item math is valid before returning
-  computeInvoiceTotalStroops(inv.items);
-
-  return inv as InvoicePayload;
+  return validateInvoicePayload(parsed);
 }

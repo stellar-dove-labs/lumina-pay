@@ -10,8 +10,6 @@ export async function GET() {
       testnet: {
         horizonUrl: STELLAR_NETWORKS.testnet.horizonUrl,
         sorobanRpcUrl: STELLAR_NETWORKS.testnet.sorobanRpcUrl,
-        streamVaultContractId: STELLAR_NETWORKS.testnet.streamVaultContractId,
-        revenueSplitterContractId: STELLAR_NETWORKS.testnet.revenueSplitterContractId,
       },
       mainnet: {
         horizonUrl: STELLAR_NETWORKS.mainnet.horizonUrl,

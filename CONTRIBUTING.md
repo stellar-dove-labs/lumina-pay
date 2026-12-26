@@ -1,23 +1,30 @@
-# Contributing to `lumina-pay`
+# Contributing to Lumina Pay
 
-Thank you for contributing to **Lumina Pay**, maintained by **Stellar Dove Labs**! We welcome open-source engineers participating in the **Stellar Wave Program on Drips Wave**.
+Lumina Pay is maintained by Stellar Dove Labs. Product work should preserve the non-custodial model and exact Stellar asset identity.
 
 ## Prerequisites
-- **Node.js 20+**
-- **npm 10+**
 
-## Local Setup & Verification
+- Node.js 22.12 or newer
+- npm
+- A browser wallet on Testnet for manual checkout testing
+
+## Setup and checks
+
 ```bash
-npm install
+npm ci
 npm run typecheck
 npm test
 npm run build
 npm run dev
 ```
 
-## Working on Drips Wave Issues
-- Apply for an issue on Drips Wave and wait to be assigned before coding.
-- Use exact integer stroop arithmetic (`bigint`) for all financial calculations—never floating-point addition on currency amounts.
-- Never store or log user secret keys; Lumina Pay is strictly non-custodial.
-- Ensure `npm run typecheck`, `npm test`, and `npm run build` all pass cleanly.
-- Reference `Closes #<issue-number>` in your pull request description.
+## Engineering rules
+
+- Use `bigint` stroops for all currency calculations. Do not use floating point for amounts, fees, split shares, or comparisons.
+- Bind issued assets to both their code and exact issuer address.
+- Never request, store, or log wallet secret keys or signing material.
+- Verify submitted transactions against the correct Stellar network before showing a paid state.
+- Do not add Soroban writes until the deployment IDs and contract interface are verified for that network.
+- Add unit tests for financial math, wallet boundaries, transaction construction, and receipt validation.
+
+For the current component map and payment flow, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
