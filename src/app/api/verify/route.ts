@@ -6,24 +6,50 @@ import { StellarNetwork } from "@/lib/stellar/types";
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
   const txHash = sp.get("txHash") ?? "";
-  const networkRaw = sp.get("network") ?? "testnet";
-  const network: StellarNetwork = networkRaw === "mainnet" ? "mainnet" : "testnet";
+  const networkRaw = sp.get("network");
+  if (networkRaw !== "testnet" && networkRaw !== "mainnet") {
+    return NextResponse.json({ error: "Network must be testnet or mainnet." }, { status: 400 });
+  }
+  const network: StellarNetwork = networkRaw;
 
-  if (!txHash) {
+  if (!txHash || txHash.length > 64) {
     return NextResponse.json(
       { error: "Missing required query parameter: txHash" },
       { status: 400 }
     );
   }
 
-  const result = await verifyPaymentReceipt({
-    txHash,
-    network,
-    expectedDestination: sp.get("expectedDestination") ?? undefined,
-    expectedAssetCode: sp.get("expectedAssetCode") ?? undefined,
-    expectedMinAmount: sp.get("expectedMinAmount") ?? undefined,
-    expectedMemo: sp.get("expectedMemo") ?? undefined,
-  });
+  let expectedPayments: Array<{ destination: string; minimumAmount: string }> | undefined;
+  const encodedPayments = sp.get("expectedPayments");
+  if (encodedPayments) {
+    if (encodedPayments.length > 4_096) {
+      return NextResponse.json({ error: "Expected payment list is too large." }, { status: 400 });
+    }
+    try {
+      const parsed: unknown = JSON.parse(encodedPayments);
+      if (!Array.isArray(parsed)) throw new Error("Expected an array.");
+      expectedPayments = parsed as Array<{ destination: string; minimumAmount: string }>;
+    } catch {
+      return NextResponse.json({ error: "Expected payment list is malformed." }, { status: 400 });
+    }
+  }
 
-  return NextResponse.json(result, { status: 200 });
+  try {
+    const result = await verifyPaymentReceipt({
+      txHash,
+      network,
+      expectedDestination: sp.get("expectedDestination") ?? undefined,
+      expectedAssetCode: sp.get("expectedAssetCode") ?? undefined,
+      expectedAssetIssuer: sp.get("expectedAssetIssuer") ?? undefined,
+      expectedMinAmount: sp.get("expectedMinAmount") ?? undefined,
+      expectedMemo: sp.get("expectedMemo") ?? undefined,
+      expectedPayments,
+    });
+    return NextResponse.json(result, { status: 200 });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Receipt verification failed." },
+      { status: 502 }
+    );
+  }
 }

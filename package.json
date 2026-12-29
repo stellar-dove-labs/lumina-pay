@@ -5,7 +5,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.12.0"
   },
   "scripts": {
     "dev": "next dev",
@@ -22,9 +22,16 @@
     "url": "https://github.com/stellar-dove-labs/lumina-pay.git"
   },
   "dependencies": {
+    "@stellar/stellar-sdk": "^17.5.0",
+    "@stellar/varial-sdk": "^7.0.0",
     "next": "^15.1.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
+  },
+  "overrides": {
+    "axios": "1.23.0",
+    "postcss": "8.5.35",
+    "semver": "7.8.6"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

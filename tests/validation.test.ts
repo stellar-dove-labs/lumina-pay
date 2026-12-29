@@ -6,6 +6,8 @@ import {
   computeSplitAllocations,
   formatStroops,
   isValidStellarAddress,
+  isValidStellarAccount,
+  isValidMemoText,
   parseAmountToStroops,
 } from "../src/lib/stellar/validation.js";
 
@@ -63,6 +65,32 @@ describe("Exact stroop & split validation math", () => {
           { label: "Dup", address: ADDR_A, shareBps: 5_000 },
         ]),
       /Duplicate split recipient/
+    );
+  });
+
+  it("checks StrKey checksums and keeps Soroban contracts distinct from accounts", () => {
+    assert.equal(isValidStellarAccount(ADDR_A), true);
+    assert.equal(isValidStellarAccount(ADDR_C), false);
+    assert.equal(isValidStellarAddress(ADDR_C), true);
+    assert.equal(isValidStellarAccount(`${ADDR_A.slice(0, -1)}A`), false);
+  });
+
+  it("validates Stellar memo byte limits and signed 64-bit amount bounds", () => {
+    assert.equal(isValidMemoText("😀".repeat(7)), true);
+    assert.equal(isValidMemoText("😀".repeat(8)), false);
+    assert.equal(isValidMemoText("INV\n42"), false);
+    assert.equal(parseAmountToStroops("922337203685.4775807"), (1n << 63n) - 1n);
+    assert.throws(() => parseAmountToStroops("922337203685.4775808"), /maximum/);
+  });
+
+  it("rejects unsafe quantities and overflowing item totals", () => {
+    assert.throws(
+      () => computeInvoiceTotalStroops([{ description: "Too many", quantity: Number.MAX_SAFE_INTEGER, unitPrice: "1" }]),
+      /Invalid quantity/
+    );
+    assert.throws(
+      () => computeInvoiceTotalStroops([{ description: "Too large", quantity: 2, unitPrice: "922337203685.4775807" }]),
+      /maximum supported/
     );
   });
 });

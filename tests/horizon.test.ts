@@ -50,6 +50,7 @@ describe("Horizon receipt verification", () => {
         network: "testnet",
         expectedDestination: DEST,
         expectedAssetCode: "USDC",
+        expectedAssetIssuer: SENDER,
         expectedMinAmount: "250.00",
         expectedMemo: "INV-42",
       },
@@ -82,6 +83,7 @@ describe("Horizon receipt verification", () => {
         network: "testnet",
         expectedDestination: DEST,
         expectedAssetCode: "USDC",
+        expectedAssetIssuer: SENDER,
         expectedMinAmount: "250.00",
         expectedMemo: "INV-42",
       },
@@ -96,5 +98,82 @@ describe("Horizon receipt verification", () => {
     const res = await verifyPaymentReceipt({ txHash: "short-hash", network: "testnet" });
     assert.equal(res.verified, false);
     assert.ok(res.reasons[0]?.includes("64-character"));
+  });
+
+  it("requires the exact issuer for issued-asset receipt checks", async () => {
+    const fetchMock = createHorizonMock(
+      { successful: true, memo: "INV-42" },
+      [{
+        type: "payment",
+        from: SENDER,
+        to: DEST,
+        asset_type: "credit_alphanum4",
+        asset_code: "USDC",
+        asset_issuer: SENDER,
+        amount: "250.0000000",
+      }]
+    );
+    const result = await verifyPaymentReceipt(
+      { txHash: VALID_HASH, network: "testnet", expectedAssetCode: "USDC" },
+      fetchMock
+    );
+    assert.equal(result.verified, false);
+    assert.match(result.reasons[0] ?? "", /exact issuer/);
+  });
+
+  it("verifies every operation in an atomic split payment", async () => {
+    const fetchMock = createHorizonMock(
+      { successful: true, ledger: 6367102, memo: "INV-SPLIT" },
+      [
+        {
+          type: "payment",
+          from: SENDER,
+          to: DEST,
+          asset_type: "credit_alphanum4",
+          asset_code: "USDC",
+          asset_issuer: SENDER,
+          amount: "125.0000000",
+        },
+        {
+          type: "payment",
+          from: SENDER,
+          to: SENDER,
+          asset_type: "credit_alphanum4",
+          asset_code: "USDC",
+          asset_issuer: SENDER,
+          amount: "125.0000000",
+        },
+      ]
+    );
+    const result = await verifyPaymentReceipt(
+      {
+        txHash: VALID_HASH,
+        network: "testnet",
+        expectedAssetCode: "USDC",
+        expectedAssetIssuer: SENDER,
+        expectedMinAmount: "250.00",
+        expectedMemo: "INV-SPLIT",
+        expectedPayments: [
+          { destination: DEST, minimumAmount: "125.00" },
+          { destination: SENDER, minimumAmount: "125.00" },
+        ],
+      },
+      fetchMock
+    );
+    assert.equal(result.verified, true);
+    assert.equal(result.matchedPayments?.length, 2);
+  });
+
+  it("turns malformed Horizon payment amounts into a failed receipt", async () => {
+    const fetchMock = createHorizonMock(
+      { successful: true },
+      [{ type: "payment", from: SENDER, to: DEST, asset_type: "native", amount: "NaN" }]
+    );
+    const result = await verifyPaymentReceipt(
+      { txHash: VALID_HASH, network: "testnet", expectedDestination: DEST, expectedAssetCode: "XLM" },
+      fetchMock
+    );
+    assert.equal(result.verified, false);
+    assert.match(result.reasons[0] ?? "", /No payment operation matched/);
   });
 });

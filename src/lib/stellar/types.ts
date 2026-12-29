@@ -9,8 +9,6 @@ export interface NetworkConfig {
   explorerBaseUrl: string;
   usdcIssuer: string;
   eurcIssuer: string;
-  streamVaultContractId: string | null;
-  revenueSplitterContractId: string | null;
 }
 
 export const STELLAR_NETWORKS: Record<StellarNetwork, NetworkConfig> = {
@@ -23,9 +21,6 @@ export const STELLAR_NETWORKS: Record<StellarNetwork, NetworkConfig> = {
     explorerBaseUrl: "https://stellar.expert/explorer/testnet",
     usdcIssuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
     eurcIssuer: "GB3Q6QDZYTHWT7E5PVS3W7FUT5GVAFC5KSZFFLPU25GO7VTC3NM2ZTVO",
-    // Live deployed Stellar Dove Labs contracts from soroban-stream-vault
-    streamVaultContractId: "CDAHKYZJN6N62JRA44V3ARI3CUL4236QM2HRHISOFS5QBLRWMHW3WYST",
-    revenueSplitterContractId: "CATBD6YESL3R2RS2M35B7O5MHN2BNARR3WU2XNXXJNE2FMVRC25F6ZPZ",
   },
   mainnet: {
     id: "mainnet",
@@ -36,8 +31,6 @@ export const STELLAR_NETWORKS: Record<StellarNetwork, NetworkConfig> = {
     explorerBaseUrl: "https://stellar.expert/explorer/public",
     usdcIssuer: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
     eurcIssuer: "GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2",
-    streamVaultContractId: null,
-    revenueSplitterContractId: null,
   },
 };
 
@@ -91,8 +84,10 @@ export interface ReceiptVerificationRequest {
   network: StellarNetwork;
   expectedDestination?: string;
   expectedAssetCode?: string;
+  expectedAssetIssuer?: string;
   expectedMinAmount?: string;
   expectedMemo?: string;
+  expectedPayments?: Array<{ destination: string; minimumAmount: string }>;
 }
 
 export interface ReceiptVerificationResult {
@@ -109,6 +104,13 @@ export interface ReceiptVerificationResult {
     assetIssuer?: string;
     amount: string;
   };
+  matchedPayments?: Array<{
+    from: string;
+    to: string;
+    assetCode: string;
+    assetIssuer?: string;
+    amount: string;
+  }>;
   explorerUrl: string;
   reasons: string[];
 }
