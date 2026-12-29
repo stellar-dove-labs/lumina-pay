@@ -3,7 +3,9 @@
 [![CI](https://github.com/stellar-dove-labs/lumina-pay/actions/workflows/ci.yml/badge.svg)](https://github.com/stellar-dove-labs/lumina-pay/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Lumina Pay is a non-custodial invoice and payment checkout for Stellar. Merchants create itemized invoices and share stateless payment links. Payers can connect a Varial wallet (Freighter compatible), review a payment, authorize it in their wallet, and check settlement against Horizon.
+Lumina Pay is a non-custodial invoice and payment checkout for Stellar, maintained by [Stellar Dove Labs](https://github.com/stellar-dove-labs). Merchants create itemized invoices and share stateless payment links. Payers can connect a Varial wallet (Freighter compatible), review a payment, authorize it in their wallet, and check settlement against Horizon.
+
+Designed to pair with Stellar Dove Labs' companion [`soroban-stream-vault`](https://github.com/stellar-dove-labs/soroban-stream-vault) smart contracts (streaming and revenue-split rails; see [Network and contract status](#network-and-contract-status) below).
 
 ## What works
 
@@ -48,9 +50,7 @@ SEP-7 represents one payment destination. Split invoices use the direct wallet c
 
 ## Network and contract status
 
-Classic XLM, USDC, and EURC payments are supported. A Soroban RPC health helper is present, but stream-vault and revenue-splitter writes are not enabled. The original repository listed Testnet contract IDs without a verified contract interface or deployment record that this application can rely on. Lumina Pay does not use those IDs as production configuration.
-
-Enabling Soroban checkout requires verified contract IDs per network, the deployed contract spec or generated TypeScript bindings, and confirmed token contract IDs and method argument definitions. No contract IDs or ABI are guessed.
+Classic XLM, USDC, and EURC payments are supported. A Soroban RPC health helper is present, and future Soroban streaming and split-pool checkout flows will integrate with Stellar Dove Labs' [`soroban-stream-vault`](https://github.com/stellar-dove-labs/soroban-stream-vault) contracts (`stream-vault` and `revenue-splitter`). Those writes are intentionally disabled in checkout until verified deployment records and generated TypeScript bindings are wired in per network—no contract IDs or ABIs are guessed.
 
 The adapter interface supports additional SEP-43 wallet providers, but the current shipped provider is Varial/Freighter compatible. WalletConnect, xBull, LOBSTR, Albedo, hardware wallets, and smart-wallet providers are not currently wired into this app.
 
@@ -59,10 +59,14 @@ The adapter interface supports additional SEP-43 wallet providers, but the curre
 - `GET /api/health` returns service and public network endpoint metadata.
 - `GET /api/verify?txHash=<64-hex>&network=testnet|mainnet` verifies a transaction against Horizon. Invoice checkout also supplies the expected destination or split recipients, asset identity, amount, and memo.
 
-## Development
+## Contributing & Drips Wave
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module boundaries and payment flow. Contributions and verification commands are in [CONTRIBUTING.md](CONTRIBUTING.md).
+We welcome open-source contributors! Lumina Pay is preparing to join the **Stellar Wave Program on Drips Wave** ([drips.network/wave](https://www.drips.network/wave), pending approval) with a curated backlog of high-impact, architectural, and security-critical issues (Medium & High complexity tiers).
+
+- Read [`CONTRIBUTING.md`](CONTRIBUTING.md), [`SECURITY.md`](SECURITY.md), and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+- Companion smart contracts live in [`stellar-dove-labs/soroban-stream-vault`](https://github.com/stellar-dove-labs/soroban-stream-vault).
+- Browse open issues labeled `complexity: medium` and `complexity: high`.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Licensed under the [MIT License](LICENSE).
