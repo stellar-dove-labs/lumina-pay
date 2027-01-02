@@ -28,6 +28,7 @@ interface HorizonTxResponse {
   successful?: boolean;
   ledger?: number;
   created_at?: string;
+  memo_type?: string;
   memo?: string;
 }
 
@@ -148,6 +149,14 @@ export async function verifyPaymentReceipt(
   try {
     expectedMinimum = req.expectedMinAmount ? parseAmountToStroops(req.expectedMinAmount) : null;
     for (const payment of req.expectedPayments ?? []) {
+      if (
+        typeof payment !== "object" ||
+        payment === null ||
+        typeof payment.destination !== "string" ||
+        typeof payment.minimumAmount !== "string"
+      ) {
+        throw new Error("payment");
+      }
       if (!isValidStellarAccount(payment.destination)) throw new Error("destination");
       if (parseAmountToStroops(payment.minimumAmount) <= 0n) throw new Error("amount");
     }
@@ -200,13 +209,19 @@ export async function verifyPaymentReceipt(
     reasons.push("Transaction failed on ledger (`successful: false`).");
   }
 
-  if (req.expectedMemo && tx.memo !== req.expectedMemo) {
-    reasons.push(
-      `Memo mismatch: expected "${req.expectedMemo}", found "${tx.memo ?? "(none)"}".`
-    );
+  if (req.expectedMemo) {
+    if (tx.memo_type !== undefined && tx.memo_type !== "text") {
+      reasons.push(
+        `Memo type mismatch: expected "text", found "${tx.memo_type}".`
+      );
+    } else if (tx.memo !== req.expectedMemo) {
+      reasons.push(
+        `Memo mismatch: expected "${req.expectedMemo}", found "${tx.memo ?? "(none)"}".`
+      );
+    }
   }
 
-  const opsRes = await fetchImpl(`${net.horizonUrl}/transactions/${txHash}/operations?limit=50`);
+  const opsRes = await fetchImpl(`${net.horizonUrl}/transactions/${txHash}/operations?limit=200`);
   if (!opsRes.ok) {
     return {
       verified: false,

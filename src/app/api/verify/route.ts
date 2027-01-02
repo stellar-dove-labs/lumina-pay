@@ -5,7 +5,7 @@ import { StellarNetwork } from "@/lib/stellar/types";
 
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
-  const txHash = sp.get("txHash") ?? "";
+  const txHash = (sp.get("txHash") ?? "").trim();
   const networkRaw = sp.get("network");
   if (networkRaw !== "testnet" && networkRaw !== "mainnet") {
     return NextResponse.json({ error: "Network must be testnet or mainnet." }, { status: 400 });
@@ -27,8 +27,22 @@ export async function GET(request: NextRequest) {
     }
     try {
       const parsed: unknown = JSON.parse(encodedPayments);
-      if (!Array.isArray(parsed)) throw new Error("Expected an array.");
-      expectedPayments = parsed as Array<{ destination: string; minimumAmount: string }>;
+      if (
+        !Array.isArray(parsed) ||
+        parsed.some(
+          (entry) =>
+            typeof entry !== "object" ||
+            entry === null ||
+            typeof (entry as { destination?: unknown }).destination !== "string" ||
+            typeof (entry as { minimumAmount?: unknown }).minimumAmount !== "string"
+        )
+      ) {
+        throw new Error("Expected an array of payment objects.");
+      }
+      expectedPayments = parsed.map((entry) => ({
+        destination: (entry as { destination: string }).destination,
+        minimumAmount: (entry as { minimumAmount: string }).minimumAmount,
+      }));
     } catch {
       return NextResponse.json({ error: "Expected payment list is malformed." }, { status: 400 });
     }

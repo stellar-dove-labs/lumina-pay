@@ -176,4 +176,90 @@ describe("Horizon receipt verification", () => {
     assert.equal(result.verified, false);
     assert.match(result.reasons[0] ?? "", /No payment operation matched/);
   });
+
+  it("rejects non-text memo types when an expected MEMO_TEXT is required", async () => {
+    const fetchMock = createHorizonMock(
+      { successful: true, ledger: 6367103, memo_type: "id", memo: "12345" },
+      [
+        {
+          type: "payment",
+          from: SENDER,
+          to: DEST,
+          asset_type: "native",
+          amount: "50.0000000",
+        },
+      ]
+    );
+
+    const result = await verifyPaymentReceipt(
+      {
+        txHash: VALID_HASH,
+        network: "testnet",
+        expectedDestination: DEST,
+        expectedAssetCode: "XLM",
+        expectedMinAmount: "50.00",
+        expectedMemo: "12345",
+      },
+      fetchMock
+    );
+
+    assert.equal(result.verified, false);
+    assert.match(result.reasons[0] ?? "", /Memo type mismatch/);
+  });
+
+  it("requests up to 200 operations so full Stellar transactions are not truncated", async () => {
+    const seenUrls: string[] = [];
+    const fetchMock: FetchLike = (async (url: string | URL | Request) => {
+      const u = String(url);
+      seenUrls.push(u);
+      if (u.endsWith(`/transactions/${VALID_HASH}`)) {
+        return { ok: true, status: 200, json: async () => ({ successful: true }) } as Response;
+      }
+      if (u.includes(`/transactions/${VALID_HASH}/operations`)) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            _embedded: {
+              records: [
+                {
+                  type: "payment",
+                  from: SENDER,
+                  to: DEST,
+                  asset_type: "native",
+                  amount: "10.0000000",
+                },
+              ],
+            },
+          }),
+        } as Response;
+      }
+      return { ok: false, status: 404, json: async () => ({}) } as Response;
+    }) as FetchLike;
+
+    const result = await verifyPaymentReceipt(
+      {
+        txHash: VALID_HASH,
+        network: "testnet",
+        expectedDestination: DEST,
+        expectedAssetCode: "XLM",
+        expectedMinAmount: "10.00",
+      },
+      fetchMock
+    );
+
+    assert.equal(result.verified, true);
+    assert.ok(seenUrls.some((u) => u.endsWith(`/transactions/${VALID_HASH}/operations?limit=200`)));
+  });
+
+  it("rejects malformed expectedPayments entries safely without throwing", async () => {
+    const result = await verifyPaymentReceipt({
+      txHash: VALID_HASH,
+      network: "testnet",
+      expectedPayments: [null as unknown as { destination: string; minimumAmount: string }],
+    });
+
+    assert.equal(result.verified, false);
+    assert.match(result.reasons[0] ?? "", /Expected payment amount or destination is invalid/);
+  });
 });
